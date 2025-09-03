@@ -1,22 +1,28 @@
-from diffusers import StableDiffusionPipeline
+import streamlit as st
 import torch
+from diffusers import StableDiffusionPipeline
 
-def generate_image(prompt: str, output_path: str = "output.png"):
-    # Load the pre-trained model from Hugging Face
-    model_id = "runwayml/stable-diffusion-v1-5"
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-
+# Load pipeline with CPU-safe settings
+@st.cache_resource
+def load_model():
     pipe = StableDiffusionPipeline.from_pretrained(
-        model_id, 
-        torch_dtype=torch.float16 if device == "cuda" else torch.float32
+        "runwayml/stable-diffusion-v1-5",
+        torch_dtype=torch.float32,
+        safety_checker=None   # Disable safety checker (avoids black images)
     )
-    pipe = pipe.to(device)
+    return pipe.to("cpu")
 
-    # Generate image
-    image = pipe(prompt).images[0]
-    image.save(output_path)
-    print(f"Image saved to {output_path}")
+pipe = load_model()
 
-if __name__ == "__main__":
-    user_prompt = input("Enter your text prompt: ")
-    generate_image(user_prompt)
+# Streamlit UI
+st.set_page_config(page_title="Text-to-Image Generator", page_icon="🎨")
+st.title("🎨 Text-to-Image Generator")
+
+prompt = st.text_input("Enter a prompt:", "A cat riding a cycle")
+
+if st.button("Generate Image"):
+    with st.spinner("Generating... please wait (CPU may take ~1 min)"):
+        image = pipe(prompt, num_inference_steps=30, guidance_scale=7.5).images[0]
+        image.save("generated_image.png")
+        st.image(image, caption="Generated Image", use_column_width=True)
+        st.success("✅ Image generated successfully!")
